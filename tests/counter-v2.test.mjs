@@ -43,3 +43,10 @@ test('Déplacer une tuile vers un autre onglet : retirée de l’ancien, premiè
  assert.equal(V.movedToTab(layouts,tiles,'a','q'),null);assert.equal(V.movedToTab(layouts,tiles,'zz','t'),null);
  assert.deepEqual(layouts,{q:['a','b'],t:['c',null]});
 });
+test('Anneau Activité : objectif, échelle, habitude, prise ; rien à mesurer = pas d’anneau',()=>{
+ assert.equal(V.progressOf({goal:8},4),.5);assert.equal(V.progressOf({goal:8},12),1.5);
+ assert.equal(V.progressOf({bipoMin:-3,bipoMax:3},0),.5);assert.equal(V.progressOf({bipoMin:0,bipoMax:10},14),1);
+ assert.equal(V.progressOf({},6,8),.75);assert.equal(V.progressOf({bipoMin:0,bipoMax:24},7.5,7.5),1);assert.equal(V.progressOf({bipoMin:0,bipoMax:24},6,null),.25);assert.equal(V.progressOf({},6,null),null);
+ assert.equal(V.progressOf({bipoType:'med'},1),1);assert.equal(V.progressOf({bipoType:'med'},null),0);
+ assert.equal(V.progressOf({goal:8},null),0);
+});

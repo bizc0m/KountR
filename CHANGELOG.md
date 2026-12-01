@@ -1,5 +1,11 @@
 # Changelog
 
+## V2.3 — 2026-12-01 : boutons qui s’enfoncent, vue Activité
+
+- Les boutons (−, +, ↑, ↓, ✎, ⋮, onglets, outils) s’enfoncent sous le doigt et les tuiles se creusent à l’appui ; l’effet passe par une classe posée au toucher, donc il marche aussi sur iPhone, où Safari ignore :active.
+- Nouvel affichage « Activité » (menu Grille / Liste / Plein écran / Activité) : la valeur du jour au centre d’un anneau, comme les anneaux Activité. L’anneau se remplit vers l’objectif ; sans objectif, le long d’une échelle courte (humeur −3 à +3, stress /10) ou par rapport à la valeur habituelle pour une échelle large (sommeil). Plein : il brille ; au-delà, un second tour sombre.
+- Une prise confirmée remplit l’anneau, une absence le laisse vide ; rien n’est déduit d’une journée non renseignée.
+
 ## V2.2 — 2026-12-01 : gestes sur smartphone
 
 - Glisser vers le haut ou le bas sur le chiffre d’une tuile règle la valeur ; une bulle montre la valeur en direct, enregistrée au lâcher en une seule entrée.

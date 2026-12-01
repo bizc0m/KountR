@@ -29,3 +29,22 @@ body[data-global-header]>.top .tool{height:36px;min-height:36px}body[data-global
 @media (prefers-reduced-motion:reduce){.v2-jiggle .tile{animation:none;outline:2px dashed #f0ce7d;outline-offset:-4px}}
 /* On a phone the install bar took the whole row and squeezed the tabs to zero width: tabs get a line of their own. */
 @media(max-width:600px){.tabRow{flex-wrap:wrap}.tabRow .tabs{flex:1 1 100%}}
+
+/* Pressed look (v2.3): buttons sink under the finger, tiles press in; the class works on iPhone too. */
+.tile{transition:transform .09s ease,box-shadow .09s ease,filter .09s ease}
+.tile.v2-pressed{transform:scale(.97);box-shadow:inset 0 4px 14px #0006;filter:brightness(.95)}
+.v2-step,.v2-move,.v2-drag,.entryButton,.dots,.tool,.btn,.tab,.tabSettings{transition:transform .07s ease,box-shadow .07s ease,filter .07s ease}
+.v2-pressed:is(.v2-step,.v2-move,.v2-drag,.entryButton,.dots,.tool,.btn,.tab,.tabSettings,button){transform:translateY(2px) scale(.97);box-shadow:inset 0 3px 8px #0008;filter:brightness(.88)}
+.v2-step,.v2-move{box-shadow:0 2px 0 #0004}
+/* Activity view: each tile's value inside a ring, like the Activity rings; full ring glows, a second lap shows past the goal. */
+.v2-activity .tileTop{position:relative;justify-content:center;min-height:120px}
+.v2-activity .tileTop .count{position:relative;z-index:1;font-size:clamp(20px,6vw,34px)}
+.v2-ring{position:absolute;left:50%;top:50%;width:118px;height:118px;transform:translate(-50%,-50%) rotate(-90deg);pointer-events:none}
+.v2-ring circle{fill:none;stroke-width:12;stroke-linecap:round}
+.v2-ring-track{stroke:currentColor;opacity:.18}
+.v2-ring-fill{stroke:currentColor;opacity:.95;transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1)}
+.v2-ring-lap{stroke:#0007;stroke-width:6}
+.v2-ring-full .v2-ring-fill{filter:drop-shadow(0 0 6px currentColor)}
+.v2-activity .tileTop .emoji{position:absolute;right:0;top:0}
+.v2-activity .tileTop .dots{position:absolute;left:0;top:0;z-index:2}
+@media (prefers-reduced-motion:reduce){.tile,.v2-ring-fill{transition:none}}

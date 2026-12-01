@@ -67,6 +67,22 @@
     next[tabId] = to;
     return next;
   }
+  function progressOf(tile, value, habit = null) {
+    // How full the activity ring is, 0 to 1 (more past the goal); null when there is nothing to measure against.
+    if (tile.bipoType === "med") return value === 1 ? 1 : 0;
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return 0;
+    const v = Number(value);
+    if (Number(tile.goal) > 0) return Math.max(0, v / Number(tile.goal));
+    // A short scale (mood −3 to +3, stress /10) fills along the scale; a wide one (sleep up to 24 h)
+    // is measured against the usual value, else along the scale.
+    const lo = Number(tile.bipoMin ?? 0),
+      hi = tile.bipoMax == null ? NaN : Number(tile.bipoMax),
+      along = () => (hi > lo ? Math.min(1, Math.max(0, (v - lo) / (hi - lo))) : null);
+    if (Number.isFinite(hi) && hi - lo <= 10) return along();
+    if (Number(habit) > 0) return Math.max(0, v / Number(habit));
+    if (Number.isFinite(hi)) return along();
+    return null;
+  }
   function unitOf(t) {
     if (["s", "min", "h"].includes(t.unit)) return t.unit;
     return /\(h\)/.test(t.name) ? "h" : null;
@@ -208,7 +224,7 @@
     }
     const toolbar = d.createElement("div");
     toolbar.className = "v2-controls";
-    toolbar.innerHTML = '<select id="v2View" aria-label="Affichage"><option value="grid">Grille</option><option value="list">Liste</option><option value="focus">Plein écran</option></select><button id="v2TimerOpen" type="button" title="Chronomètre" aria-label="Chronomètre">⏱</button><button id="v2FullWindow" type="button" title="Agrandir la fenêtre" aria-label="Agrandir la fenêtre" hidden>⛶</button>';
+    toolbar.innerHTML = '<select id="v2View" aria-label="Affichage"><option value="grid">Grille</option><option value="list">Liste</option><option value="focus">Plein écran</option><option value="activity">Activité</option></select><button id="v2TimerOpen" type="button" title="Chronomètre" aria-label="Chronomètre">⏱</button><button id="v2FullWindow" type="button" title="Agrandir la fenêtre" aria-label="Agrandir la fenêtre" hidden>⛶</button>';
     $("#lock").before(toolbar);
     const focusSelect = d.createElement("select");
     focusSelect.id = "v2Focus";
@@ -436,6 +452,31 @@
         longPress = null;
       }
     }
+    // Pressed look: a class set on pointer down, not :active alone, which Safari on iPhone skips.
+    let pressed = null;
+    const unpress = () => {
+      pressed?.classList.remove("v2-pressed");
+      pressed = null;
+    };
+    d.addEventListener(
+      "pointerdown",
+      (e) => {
+        const el = e.target.closest("button,.btn,.tab,[data-tally-id]");
+        if (!el || el.disabled) return;
+        unpress();
+        pressed = el;
+        el.classList.add("v2-pressed");
+      },
+      true,
+    );
+    for (const type of ["pointerup", "pointercancel", "dragstart"]) d.addEventListener(type, unpress, true);
+    d.addEventListener(
+      "pointermove",
+      (e) => {
+        if (pressed && pressed.matches("[data-tally-id]") && gesture?.mode && gesture.mode !== "maybe-lift") unpress();
+      },
+      true,
+    );
     grid.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || !e.isPrimary) return;
       const card = e.target.closest("[data-tally-id]");
@@ -669,8 +710,9 @@
       }
     });
     function enhance() {
-      const mode = ["grid", "list", "focus"].includes(a.state().settings.v2View) ? a.state().settings.v2View : "grid";
-      grid.classList.remove("v2-grid", "v2-list", "v2-focus");
+      const mode = ["grid", "list", "focus", "activity"].includes(a.state().settings.v2View) ? a.state().settings.v2View : "grid";
+      grid.classList.remove("v2-grid", "v2-list", "v2-focus", "v2-activity");
+      if (mode === "activity") grid.classList.add("v2-grid");
       grid.classList.add("v2-" + mode);
       $("#v2View").value = mode;
       const focus = focusedTile(),
@@ -692,6 +734,23 @@
         if (!t) return;
         card.querySelector(".v2-tile-actions")?.remove();
         card.querySelector(".v2-usual")?.remove();
+        card.querySelector(".v2-ring")?.remove();
+        if (mode === "activity") {
+          const today = a.read(t, a.day()).value,
+            p = progressOf(t, today, usualOf(t));
+          if (p !== null) {
+            const R = 52,
+              L = 2 * Math.PI * R,
+              shown = Math.min(1, p),
+              ring = d.createElementNS("http://www.w3.org/2000/svg", "svg");
+            ring.setAttribute("viewBox", "0 0 120 120");
+            ring.setAttribute("class", "v2-ring" + (p >= 1 ? " v2-ring-full" : ""));
+            ring.setAttribute("aria-hidden", "true");
+            ring.innerHTML = `<circle cx="60" cy="60" r="${R}" class="v2-ring-track"/><circle cx="60" cy="60" r="${R}" class="v2-ring-fill" stroke-dasharray="${L.toFixed(2)}" stroke-dashoffset="${(L * (1 - shown)).toFixed(2)}"/>` + (p > 1 ? `<circle cx="60" cy="60" r="${R}" class="v2-ring-lap" stroke-dasharray="${L.toFixed(2)}" stroke-dashoffset="${(L * (1 - Math.min(1, p - 1))).toFixed(2)}"/>` : "");
+            card.querySelector(".tileTop .count")?.before(ring);
+            card.title = t.name + " : " + Math.round(p * 100) + " %";
+          }
+        }
         if (t.bipoType !== "med" && a.read(t, a.day()).value === null) {
           const habit = usualOf(t);
           if (habit !== null) {
@@ -788,6 +847,7 @@
     durationValue,
     unitOf,
     speedFactor,
+    progressOf,
     swiped,
     usual,
     daysBefore,

@@ -1,10 +1,10 @@
 const CACHE_PREFIX = "countr-migraine-";
-const CACHE = `${CACHE_PREFIX}2.2.1`;
+const CACHE = `${CACHE_PREFIX}2.3.0`;
 const FILES = [
   "./", "./index.html", "./COUNTr-skin.css", "./notemistress.css?v=3", "./skin-toggle.js?v=1",
   "./counter-core.js", "./engine.js?v=2.1.0", "./storage.js",
-  "./manifest.webmanifest", "./icon.svg", "../assets/boards.js", "../assets/counter-v2.js?v=2.2.0",
-  "../assets/counter-v2.css?v=2.2.0", "../assets/shared-header.css?v=2.0.1", "../assets/site-config.js", "../assets/site-header.js?v=2.0.1",
+  "./manifest.webmanifest", "./icon.svg", "../assets/boards.js", "../assets/counter-v2.js?v=2.3.0",
+  "../assets/counter-v2.css?v=2.3.0", "../assets/shared-header.css?v=2.0.1", "../assets/site-config.js", "../assets/site-header.js?v=2.0.1",
   "../assets/language.css", "../assets/language.js", "../assets/locales.js"
 ];
 self.addEventListener("install", event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting())));
