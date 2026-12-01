@@ -22,3 +22,24 @@ test('Chronomètre : reprise après fermeture, pause et conversion des trois uni
  assert.equal(V.durationValue(5400000,'h'),1.5);assert.equal(V.unitOf({name:'Sommeil (h)'}),'h');
  assert.equal(V.unitOf({name:'Durée',unit:'min'}),'min');assert.equal(V.unitOf({name:'Douleur'}),null);
 });
+test('Glisser : un cran = un pas, le pas grossit avec la vitesse, limites respectées',()=>{
+ const sleep={step:.25,bipoMin:0,bipoMax:24,bipoType:'value'};
+ assert.equal(V.swiped(sleep,7.5,1),7.75);assert.equal(V.swiped(sleep,7.5,-1,4),6.5);
+ assert.equal(V.swiped(sleep,23.9,1,4),24);assert.equal(V.swiped(sleep,0.1,-1,4),0);
+ assert.equal(V.swiped(sleep,null,2),.5);assert.equal(V.swiped(sleep,5,0),null);
+ assert.equal(V.swiped({...sleep,bipoType:'med'},0,1),null);
+ assert.equal(V.speedFactor(.2),1);assert.equal(V.speedFactor(-.8),2);assert.equal(V.speedFactor(3),4);
+});
+test('Valeur habituelle : médiane des jours connus, jamais inventée',()=>{
+ assert.equal(V.usual([7,null,8,7.5]),7.5);assert.equal(V.usual([6,8]),7);
+ assert.equal(V.usual([7,null,undefined]),null);assert.equal(V.usual([]),null);
+ assert.deepEqual(V.daysBefore('2026-03-01',2),['2026-02-28','2026-02-27']);
+});
+test('Déplacer une tuile vers un autre onglet : retirée de l’ancien, première place libre du nouveau',()=>{
+ const tiles=[{id:'a',tabId:'q'},{id:'b',tabId:'q'},{id:'c',tabId:'t'}];
+ const layouts={q:['a','b'],t:['c',null]};
+ assert.deepEqual(V.movedToTab(layouts,tiles,'a','t'),{q:['b'],t:['c','a']});
+ assert.deepEqual(V.movedToTab(layouts,tiles,'b','x'),{q:['a'],t:['c',null],x:['b']});
+ assert.equal(V.movedToTab(layouts,tiles,'a','q'),null);assert.equal(V.movedToTab(layouts,tiles,'zz','t'),null);
+ assert.deepEqual(layouts,{q:['a','b'],t:['c',null]});
+});

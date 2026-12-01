@@ -13,3 +13,19 @@ body[data-global-header]>.top .tool{height:36px;min-height:36px}body[data-global
 @media(max-width:600px){.v2-controls button{min-width:44px;height:44px}.v2-controls select{height:44px}body[data-global-header]>.top .tool{min-height:44px;height:44px}.top .tools{gap:4px}.v2-dialog .v2-hint{display:none}}
 .v2-move{display:none;flex:1;min-height:44px;border:0;border-radius:7px;background:#0002;color:inherit;font-size:20px}.v2-move:disabled{opacity:.25}
 @media(max-width:600px){.v2-move{display:block}.v2-drag{display:none}}
+
+/* Gestures (v2.2): swipe on the number to adjust, long press to arrange like an iPhone home screen. */
+.grid{touch-action:pan-y}.grid .tileTop{touch-action:none}
+.v2-usual{display:block;font:600 12px/1.2 ui-monospace,monospace;opacity:.7;margin-top:-2px}
+.v2-bubble{position:fixed;z-index:50;transform:translateX(-50%);padding:10px 18px;border-radius:14px;background:#0b0d12e8;color:#fff;font:700 34px/1 ui-monospace,monospace;box-shadow:0 10px 30px #0008;pointer-events:none;font-variant-numeric:tabular-nums}
+.v2-jiggle .tile{touch-action:none;cursor:grab;animation:v2-jiggle .28s ease-in-out infinite alternate}
+.v2-jiggle .tile:nth-child(2n){animation-delay:-.14s;animation-direction:alternate-reverse}
+.v2-jiggle .v2-tile-actions,.v2-jiggle .addTile{visibility:hidden}
+@keyframes v2-jiggle{from{transform:rotate(-1.2deg)}to{transform:rotate(1.2deg)}}
+.v2-lifted{opacity:.25}
+.v2-ghost{position:fixed;z-index:60;margin:0;pointer-events:none;transform:scale(1.06);box-shadow:0 18px 40px #000a;opacity:.95;animation:none!important}
+.v2-tab-target{outline:3px solid #f0ce7d;outline-offset:2px;border-radius:9px}
+.v2-jiggle-done{position:fixed;z-index:55;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));min-width:88px;min-height:48px;border:0;border-radius:24px;background:#f0ce7d;color:#14110a;font:700 16px -apple-system,sans-serif;box-shadow:0 8px 24px #0008;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.v2-jiggle .tile{animation:none;outline:2px dashed #f0ce7d;outline-offset:-4px}}
+/* On a phone the install bar took the whole row and squeezed the tabs to zero width: tabs get a line of their own. */
+@media(max-width:600px){.tabRow{flex-wrap:wrap}.tabRow .tabs{flex:1 1 100%}}

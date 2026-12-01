@@ -23,6 +23,50 @@
   function durationValue(ms, unit) {
     return round(ms / ({ s: 1000, min: 60000, h: 3600000 }[unit] || 60000));
   }
+  // Gestures: one notch of a vertical swipe, and how fast the step grows with the finger's speed.
+  const NOTCH_PX = 22;
+  function speedFactor(pxPerMs) {
+    const v = Math.abs(pxPerMs);
+    return v < 0.5 ? 1 : v < 1.2 ? 2 : 4;
+  }
+  function swiped(tile, value, notches, factor = 1) {
+    // The value after some notches, clamped to the tile's limits; null when nothing can move.
+    if (tile.bipoType === "med" || !notches) return null;
+    let next = round((value ?? 0) + notches * factor * (Number(tile.step) || 1));
+    if (tile.bipoMin != null && next < tile.bipoMin) next = tile.bipoMin;
+    if (tile.bipoMax != null && next > tile.bipoMax) next = tile.bipoMax;
+    return Number.isFinite(next) ? next : null;
+  }
+  function usual(values) {
+    // The usual value: the median of the known days, from two of them; never invents a value.
+    const known = values.filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number).sort((x, y) => x - y);
+    if (known.length < 2) return null;
+    const mid = known.length >> 1;
+    return round(known.length % 2 ? known[mid] : (known[mid - 1] + known[mid]) / 2);
+  }
+  function daysBefore(day, count) {
+    const [y, m, dd] = String(day).split("-").map(Number),
+      out = [];
+    for (let i = 1; i <= count; i++) {
+      const d = new Date(Date.UTC(y, m - 1, dd - i));
+      out.push(d.toISOString().slice(0, 10));
+    }
+    return out;
+  }
+  function movedToTab(layouts, tiles, id, tabId) {
+    // A tile moved to another tab: out of its old layout, into the first free place of the new one.
+    const t = tiles.find((x) => x.id === id);
+    if (!t || !tabId || t.tabId === tabId) return null;
+    const next = { ...layouts },
+      from = (next[t.tabId] || []).filter((x) => x !== id),
+      to = [...(next[tabId] || [])],
+      free = to.indexOf(null);
+    if (free >= 0) to[free] = id;
+    else to.push(id);
+    next[t.tabId] = from;
+    next[tabId] = to;
+    return next;
+  }
   function unitOf(t) {
     if (["s", "min", "h"].includes(t.unit)) return t.unit;
     return /\(h\)/.test(t.name) ? "h" : null;
@@ -54,7 +98,79 @@
       drag = null,
       longPress = null,
       suppress = null,
-      menuTile = null;
+      menuTile = null,
+      gesture = null,
+      jiggle = false;
+    const buzz = (ms) => {
+      try {
+        navigator.vibrate?.(ms);
+      } catch (e) {}
+    };
+    const bubble = d.createElement("div");
+    bubble.className = "v2-bubble";
+    bubble.hidden = true;
+    bubble.setAttribute("aria-live", "polite");
+    d.body.append(bubble);
+    const done = d.createElement("button");
+    done.type = "button";
+    done.className = "v2-jiggle-done";
+    done.textContent = "OK";
+    done.hidden = true;
+    done.setAttribute("aria-label", "Terminer le rangement des tuiles");
+    d.body.append(done);
+    function usualOf(t) {
+      if (t.bipoType === "med") return null;
+      return usual(daysBefore(a.day(), 7).map((day) => a.read(t, day).value));
+    }
+    function setJiggle(on) {
+      jiggle = on && canConfigure();
+      grid.classList.toggle("v2-jiggle", jiggle);
+      done.hidden = !jiggle;
+      if (jiggle) {
+        buzz(15);
+        a.notify("Rangement : glissez une tuile, ou déposez-la sur un onglet. OK pour finir.");
+      }
+    }
+    done.onclick = () => setJiggle(false);
+    d.addEventListener("keydown", (e) => {
+      if (jiggle && e.key === "Escape") setJiggle(false);
+    });
+    function moveToTab(id, tabId) {
+      if (!canConfigure()) return;
+      const state = a.state(),
+        t = a.tiles().find((x) => x.id === id);
+      a.layout(tabId);
+      const layouts = movedToTab(state.layouts, a.tiles(), id, tabId);
+      if (!layouts || !t) return;
+      state.layouts = layouts;
+      t.tabId = tabId;
+      a.save();
+      a.render();
+      const tab = (state.tabs || []).find((x) => x.id === tabId);
+      a.notify("Tuile déplacée dans " + (tab ? tab.name : "l’onglet"));
+    }
+    function tabIdAt(el) {
+      const wrap = el?.closest?.(".tabWrap");
+      if (!wrap) return null;
+      const wraps = [...d.querySelectorAll("#tabs .tabWrap")],
+        tab = (a.state().tabs || [])[wraps.indexOf(wrap)];
+      return tab ? tab.id : null;
+    }
+    function switchTab(direction) {
+      const buttons = [...d.querySelectorAll("#tabs .tabWrap .tab")],
+        index = buttons.findIndex((b) => b.classList.contains("active")),
+        next = buttons[index + direction];
+      if (next) {
+        next.click();
+        buzz(8);
+      }
+    }
+    function showBubble(t, value, x, y) {
+      bubble.hidden = false;
+      bubble.textContent = (value === null ? "—" : Number(value).toLocaleString(d.documentElement.lang || "fr", { maximumFractionDigits: 6 })) + (t.unit ? " " + t.unit : "");
+      bubble.style.left = Math.max(12, Math.min(innerWidth - 12, x)) + "px";
+      bubble.style.top = Math.max(60, y - 70) + "px";
+    }
     try {
       timerRaw = localStorage.getItem(timerKey);
       timer = timerRaw ? JSON.parse(timerRaw) : null;
@@ -266,7 +382,9 @@
       menuTile = t.id;
       $("#v2QuickTitle").textContent = t.icon + " " + t.name;
       const numeric = t.bipoType !== "med";
-      $("#v2QuickActions").innerHTML = (numeric ? '<button data-quick="plus">+ Ajouter</button><button data-quick="minus">− Retirer</button>' : "") + '<button data-quick="entry">✎ Saisir / corriger</button><button data-quick="history">Historique</button>' + (!a.locked() ? '<button data-quick="settings">Réglages</button>' : "") + (unitOf(t) ? '<button data-quick="timer">Chronomètre</button>' : "");
+      const today = a.read(t, a.day()).value,
+        habit = numeric && today === null ? usualOf(t) : null;
+      $("#v2QuickActions").innerHTML = (habit !== null ? `<button data-quick="usual">≈ ${esc(habit)}${t.unit ? " " + esc(t.unit) : ""} : confirmer</button>` : "") + (numeric ? '<button data-quick="plus">+ Ajouter</button><button data-quick="minus">− Retirer</button>' : "") + '<button data-quick="entry">✎ Saisir / corriger</button><button data-quick="history">Historique</button>' + (!a.locked() ? '<button data-quick="settings">Réglages</button>' : "") + (unitOf(t) ? '<button data-quick="timer">Chronomètre</button>' : "");
       quick.querySelectorAll("[data-quick]").forEach(
         (b) =>
           (b.onclick = () => {
@@ -274,6 +392,11 @@
             quick.close();
             if (!current) return;
             switch (b.dataset.quick) {
+              case "usual": {
+                const habit = usualOf(current);
+                if (habit !== null && canWrite() && a.read(current, a.day()).value === null) a.record(current, habit, a.read(current, a.day()).note, a.day());
+                break;
+              }
               case "plus":
                 shift(current, 1);
                 break;
@@ -334,19 +457,158 @@
       }
       if (e.target.closest("button,a,input,select")) return;
       cancelLong();
+      const t0 = a.tiles().find((x) => x.id === id);
+      gesture = {
+        id,
+        pointer: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        lastY: e.clientY,
+        lastT: performance.now(),
+        t0: performance.now(),
+        mode: jiggle ? "maybe-lift" : null,
+        onNumber: !!e.target.closest(".tileTop"),
+        acc: 0,
+        notches: 0,
+        start: null,
+        value: null,
+        ghost: null,
+        target: null,
+        tab: null,
+      };
+      if (t0 && gesture.onNumber && !jiggle && t0.bipoType !== "med") {
+        const current = a.read(t0, a.day()).value;
+        gesture.start = current ?? usualOf(t0) ?? 0;
+        gesture.value = gesture.start;
+        gesture.wasUnknown = current === null;
+      }
+      if (jiggle) return;
       longPress = {
         x: e.clientX,
         y: e.clientY,
         timeout: setTimeout(() => {
           const t = a.tiles().find((x) => x.id === id);
           longPress = null;
-          if (t) {
-            suppress = { id, until: Date.now() + 1000 };
-            menu(t);
-          }
+          if (!t || (gesture && gesture.mode)) return;
+          suppress = { id, until: Date.now() + 1000 };
+          gesture = null;
+          // Long press: arrange the tiles like an iPhone home screen; locked, the quick menu as before.
+          if (canConfigure()) setJiggle(true);
+          else menu(t);
         }, 550),
       };
     });
+    function lift(e) {
+      const card = grid.querySelector(`[data-tally-id="${CSS.escape(gesture.id)}"]`);
+      if (!card) return;
+      const r = card.getBoundingClientRect(),
+        ghost = card.cloneNode(true);
+      ghost.classList.add("v2-ghost");
+      ghost.style.width = r.width + "px";
+      ghost.style.height = r.height + "px";
+      ghost.style.left = r.left + "px";
+      ghost.style.top = r.top + "px";
+      d.body.append(ghost);
+      card.classList.add("v2-lifted");
+      gesture.ghost = ghost;
+      gesture.dx = e.clientX - r.left;
+      gesture.dy = e.clientY - r.top;
+      gesture.mode = "lift";
+      try {
+        grid.setPointerCapture(e.pointerId);
+      } catch (x) {}
+      buzz(10);
+    }
+    function clearTargets() {
+      d.querySelectorAll(".v2-drop-target,.v2-tab-target").forEach((x) => x.classList.remove("v2-drop-target", "v2-tab-target"));
+    }
+    grid.addEventListener("pointermove", (e) => {
+      const g = gesture;
+      if (!g || g.pointer !== e.pointerId) return;
+      const dx = e.clientX - g.x,
+        dy = e.clientY - g.y;
+      if (g.mode === null && Math.hypot(dx, dy) > 10) {
+        cancelLong();
+        if (Math.abs(dy) > Math.abs(dx) && g.onNumber && g.start !== null && canWrite()) {
+          g.mode = "adjust";
+          try {
+            grid.setPointerCapture(e.pointerId);
+          } catch (x) {}
+        } else if (Math.abs(dx) > Math.abs(dy)) g.mode = "tab";
+        else g.mode = "scroll";
+      }
+      if (g.mode === "maybe-lift" && Math.hypot(dx, dy) > 8 && canConfigure()) lift(e);
+      if (g.mode === "adjust") {
+        e.preventDefault();
+        const t = a.tiles().find((x) => x.id === g.id);
+        const now = performance.now(),
+          step = g.lastY - e.clientY,
+          factor = speedFactor(step / Math.max(1, now - g.lastT));
+        g.lastY = e.clientY;
+        g.lastT = now;
+        g.acc += step;
+        while (Math.abs(g.acc) >= NOTCH_PX) {
+          const sign = Math.sign(g.acc),
+            next = swiped(t, g.value, sign, factor);
+          g.acc -= sign * NOTCH_PX;
+          if (next !== null && next !== g.value) {
+            g.value = next;
+            g.notches += 1;
+            buzz(5);
+          }
+        }
+        showBubble(t, g.value, e.clientX, e.clientY);
+      }
+      if (g.mode === "lift" && g.ghost) {
+        e.preventDefault();
+        g.ghost.style.left = e.clientX - g.dx + "px";
+        g.ghost.style.top = e.clientY - g.dy + "px";
+        const under = d.elementFromPoint(e.clientX, e.clientY),
+          card = under?.closest?.("[data-tally-id]"),
+          tabId = tabIdAt(under);
+        clearTargets();
+        g.target = card && grid.contains(card) && card.dataset.tallyId !== g.id ? card.dataset.tallyId : null;
+        g.tab = !g.target ? tabIdAt(under) : null;
+        if (g.target) card.classList.add("v2-drop-target");
+        if (g.tab) under.closest(".tabWrap").classList.add("v2-tab-target");
+      }
+    });
+    function endGesture(e) {
+      const g = gesture;
+      if (!g || g.pointer !== e.pointerId) return false;
+      gesture = null;
+      bubble.hidden = true;
+      if (g.mode === "adjust") {
+        suppress = { id: g.id, until: Date.now() + 600 };
+        const t = a.tiles().find((x) => x.id === g.id);
+        if (e.type === "pointerup" && t && g.notches > 0) {
+          const before = a.read(t, a.day());
+          if (g.value !== before.value) a.record(t, g.value, before.note, a.day());
+        }
+        return true;
+      }
+      if (g.mode === "lift") {
+        suppress = { id: g.id, until: Date.now() + 600 };
+        g.ghost?.remove();
+        grid.querySelectorAll(".v2-lifted").forEach((x) => x.classList.remove("v2-lifted"));
+        clearTargets();
+        if (e.type === "pointerup") {
+          if (g.target) move(g.id, g.target);
+          else if (g.tab) moveToTab(g.id, g.tab);
+        }
+        return true;
+      }
+      if (g.mode === "tab" && e.type === "pointerup") {
+        const dx = e.clientX - g.x,
+          dy = e.clientY - g.y;
+        if (Math.abs(dx) > 70 && Math.abs(dy) < 60 && performance.now() - g.t0 < 700) {
+          suppress = { id: g.id, until: Date.now() + 600 };
+          switchTab(dx < 0 ? 1 : -1);
+        }
+        return true;
+      }
+      return false;
+    }
     grid.addEventListener("pointermove", (e) => {
       if (longPress && Math.hypot(e.clientX - longPress.x, e.clientY - longPress.y) > 10) cancelLong();
       if (!drag || drag.pointer !== e.pointerId) return;
@@ -361,6 +623,7 @@
     });
     function release(e) {
       cancelLong();
+      if (endGesture(e)) return;
       if (!drag || drag.pointer !== e.pointerId) return;
       const x = drag;
       drag = null;
@@ -370,6 +633,7 @@
     grid.addEventListener("pointerup", release);
     grid.addEventListener("pointercancel", release);
     grid.addEventListener("lostpointercapture", (e) => {
+      if (gesture && gesture.pointer === e.pointerId && gesture.mode !== "lift" && gesture.mode !== "adjust") gesture = null;
       if (drag && drag.pointer === e.pointerId) {
         drag = null;
         grid.querySelectorAll(".v2-drop-target").forEach((n) => n.classList.remove("v2-drop-target"));
@@ -382,6 +646,16 @@
         if (e.target.closest(".v2-drag") || (suppress && card?.dataset.tallyId === suppress.id && Date.now() < suppress.until)) {
           e.preventDefault();
           e.stopImmediatePropagation();
+          return;
+        }
+        if (jiggle) {
+          if (card && e.target.closest(".dots,.entryButton")) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (card) {
+            const t = a.tiles().find((x) => x.id === card.dataset.tallyId);
+            if (t) menu(t);
+          } else if (!e.target.closest(".addTile")) setJiggle(false);
         }
       },
       true,
@@ -417,6 +691,17 @@
         const t = a.tiles().find((t) => t.id === card.dataset.tallyId);
         if (!t) return;
         card.querySelector(".v2-tile-actions")?.remove();
+        card.querySelector(".v2-usual")?.remove();
+        if (t.bipoType !== "med" && a.read(t, a.day()).value === null) {
+          const habit = usualOf(t);
+          if (habit !== null) {
+            const hint = d.createElement("small");
+            hint.className = "v2-usual";
+            hint.textContent = "≈ " + habit.toLocaleString(d.documentElement.lang || "fr", { maximumFractionDigits: 6 });
+            hint.title = "Valeur habituelle (médiane des 7 derniers jours renseignés). Glissez sur le chiffre pour partir d’elle.";
+            card.querySelector(".tileTop .count")?.after(hint);
+          }
+        }
         card.hidden = mode === "focus" && t.id !== focus?.id;
         const row = d.createElement("div");
         row.className = "v2-tile-actions";
@@ -473,6 +758,8 @@
         card.append(row);
       });
       grid.querySelectorAll(".addTile").forEach((el) => (el.hidden = a.locked() || mode === "focus"));
+      if (jiggle && !canConfigure()) setJiggle(false);
+      grid.classList.toggle("v2-jiggle", jiggle);
       $("#v2AddDuration").hidden = !canConfigure();
       updateClock();
     }
@@ -500,6 +787,12 @@
     elapsed,
     durationValue,
     unitOf,
+    speedFactor,
+    swiped,
+    usual,
+    daysBefore,
+    movedToTab,
+    NOTCH_PX,
     mount,
     enhance: () => live?.enhance(),
   };
