@@ -50,3 +50,11 @@ test('Anneau Activité : objectif, échelle, habitude, prise ; rien à mesurer =
  assert.equal(V.progressOf({bipoType:'med'},1),1);assert.equal(V.progressOf({bipoType:'med'},null),0);
  assert.equal(V.progressOf({goal:8},null),0);
 });
+test('Multilingue : chaque texte des gestes et de la vue Activité existe dans les 15 langues',async()=>{
+ await import('../docs/assets/locales.js');const L=globalThis.CountrLocales;
+ const keys=['Activité','OK','Terminer le rangement des tuiles','Confirmer','Gestes','Glisser sur le chiffre pour régler la valeur','Appui long pour ranger les tuiles','Glisser à gauche ou à droite pour changer d’onglet','Proposer la valeur habituelle','Vibrations','Valeur habituelle (médiane des 7 derniers jours renseignés). Glissez sur le chiffre pour partir d’elle.'];
+ assert.equal(Object.keys(L).length,15);
+ for(const lang of Object.keys(L))for(const k of keys)assert.ok(L[lang][k],lang+' : '+k);
+ const src=(await import('node:fs')).readFileSync(new URL('../docs/assets/counter-v2.js',import.meta.url),'utf8');
+ for(const k of keys.filter(k=>k!=='Activité'&&k!=='OK'))assert.ok(src.includes(k),'texte absent du code : '+k);
+});

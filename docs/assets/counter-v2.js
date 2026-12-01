@@ -117,11 +117,48 @@
       menuTile = null,
       gesture = null,
       jiggle = false;
+    const GESTURES = [
+      ["swipe", "Glisser sur le chiffre pour régler la valeur"],
+      ["arrange", "Appui long pour ranger les tuiles"],
+      ["tabSwipe", "Glisser à gauche ou à droite pour changer d’onglet"],
+      ["usual", "Proposer la valeur habituelle"],
+      ["haptics", "Vibrations"],
+    ];
+    const on = (name) => (a.state().settings.v2Gestures || {})[name] !== false;
     const buzz = (ms) => {
+      if (!on("haptics")) return;
       try {
         navigator.vibrate?.(ms);
       } catch (e) {}
     };
+    // The gestures in the board's Preferences, beside display and sound; saved with the other settings, nowhere else.
+    const prefs = d.querySelector("#prefsModal .sheet");
+    if (prefs && !prefs.querySelector("[data-v2-gestures]")) {
+      const head = d.createElement("div");
+      head.className = "section";
+      head.dataset.v2Gestures = "";
+      head.textContent = "Gestes";
+      const boxes = GESTURES.map(([name, text]) => {
+        const label = d.createElement("label"),
+          box = d.createElement("input");
+        label.className = "check";
+        box.type = "checkbox";
+        box.id = "v2Gesture-" + name;
+        box.checked = on(name);
+        box.onchange = () => {
+          const settings = a.state().settings;
+          settings.v2Gestures = { ...(settings.v2Gestures || {}), [name]: box.checked };
+          if (name === "arrange" && !box.checked) setJiggle(false);
+          a.save();
+          a.render();
+        };
+        label.append(box, d.createTextNode(text));
+        return label;
+      });
+      const sound = [...prefs.querySelectorAll(".section")].find((x) => x.textContent.trim() === "Son");
+      if (sound) sound.before(head, ...boxes);
+      else prefs.append(head, ...boxes);
+    }
     const bubble = d.createElement("div");
     bubble.className = "v2-bubble";
     bubble.hidden = true;
@@ -135,7 +172,7 @@
     done.setAttribute("aria-label", "Terminer le rangement des tuiles");
     d.body.append(done);
     function usualOf(t) {
-      if (t.bipoType === "med") return null;
+      if (t.bipoType === "med" || !on("usual")) return null;
       return usual(daysBefore(a.day(), 7).map((day) => a.read(t, day).value));
     }
     function setJiggle(on) {
@@ -400,7 +437,7 @@
       const numeric = t.bipoType !== "med";
       const today = a.read(t, a.day()).value,
         habit = numeric && today === null ? usualOf(t) : null;
-      $("#v2QuickActions").innerHTML = (habit !== null ? `<button data-quick="usual">≈ ${esc(habit)}${t.unit ? " " + esc(t.unit) : ""} : confirmer</button>` : "") + (numeric ? '<button data-quick="plus">+ Ajouter</button><button data-quick="minus">− Retirer</button>' : "") + '<button data-quick="entry">✎ Saisir / corriger</button><button data-quick="history">Historique</button>' + (!a.locked() ? '<button data-quick="settings">Réglages</button>' : "") + (unitOf(t) ? '<button data-quick="timer">Chronomètre</button>' : "");
+      $("#v2QuickActions").innerHTML = (habit !== null ? `<button data-quick="usual">≈ ${esc(habit)}${t.unit ? " " + esc(t.unit) : ""} · <span>Confirmer</span></button>` : "") + (numeric ? '<button data-quick="plus">+ Ajouter</button><button data-quick="minus">− Retirer</button>' : "") + '<button data-quick="entry">✎ Saisir / corriger</button><button data-quick="history">Historique</button>' + (!a.locked() ? '<button data-quick="settings">Réglages</button>' : "") + (unitOf(t) ? '<button data-quick="timer">Chronomètre</button>' : "");
       quick.querySelectorAll("[data-quick]").forEach(
         (b) =>
           (b.onclick = () => {
@@ -534,7 +571,7 @@
           suppress = { id, until: Date.now() + 1000 };
           gesture = null;
           // Long press: arrange the tiles like an iPhone home screen; locked, the quick menu as before.
-          if (canConfigure()) setJiggle(true);
+          if (canConfigure() && on("arrange")) setJiggle(true);
           else menu(t);
         }, 550),
       };
@@ -570,12 +607,12 @@
         dy = e.clientY - g.y;
       if (g.mode === null && Math.hypot(dx, dy) > 10) {
         cancelLong();
-        if (Math.abs(dy) > Math.abs(dx) && g.onNumber && g.start !== null && canWrite()) {
+        if (Math.abs(dy) > Math.abs(dx) && g.onNumber && g.start !== null && canWrite() && on("swipe")) {
           g.mode = "adjust";
           try {
             grid.setPointerCapture(e.pointerId);
           } catch (x) {}
-        } else if (Math.abs(dx) > Math.abs(dy)) g.mode = "tab";
+        } else if (Math.abs(dx) > Math.abs(dy) && on("tabSwipe")) g.mode = "tab";
         else g.mode = "scroll";
       }
       if (g.mode === "maybe-lift" && Math.hypot(dx, dy) > 8 && canConfigure()) lift(e);

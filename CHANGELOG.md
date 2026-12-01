@@ -1,5 +1,11 @@
 # Changelog
 
+## V2.3.1 — 2026-12-01 : préférences et langues des gestes
+
+- Préférences › Gestes : chaque geste se coupe à part (glisser pour régler, appui long pour ranger, glisser pour changer d’onglet, valeur habituelle, vibrations). Enregistré avec les autres réglages du tableau, nulle part ailleurs.
+- Tous les nouveaux textes (vue Activité, OK, Confirmer, préférences, aide de la valeur habituelle) existent dans les 15 langues de la barre de langue ; un test le vérifie.
+- Confidentialité : la valeur habituelle et les anneaux sont calculés dans le navigateur ; aucune requête hors du site, aucune nouvelle clé de stockage.
+
 ## V2.3 — 2026-12-01 : boutons qui s’enfoncent, vue Activité
 
 - Les boutons (−, +, ↑, ↓, ✎, ⋮, onglets, outils) s’enfoncent sous le doigt et les tuiles se creusent à l’appui ; l’effet passe par une classe posée au toucher, donc il marche aussi sur iPhone, où Safari ignore :active.
